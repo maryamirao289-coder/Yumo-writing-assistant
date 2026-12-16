@@ -1,0 +1,12 @@
+__pycache__/
+build/
+dist/
+*.spec
+
+*.db
+*.db-*
+*.sqlite*
+.env
+.env.*
+recovery/
+attachments/
