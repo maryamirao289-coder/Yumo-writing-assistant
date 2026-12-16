@@ -83,11 +83,12 @@ async function shelf() {
   await flush();
   home = await api("home");
   book = doc = null;
+  preview = false;
   query = "";
   root.className = "library";
   root.innerHTML = `<nav>${logo}${["作品书架", "我的收藏", "灵感箱", "归档作品"].map((t, i) => b("tab", t, ["Library", "Star", "Lightbulb", "Archive"][i], t, t === tab ? "chosen" : "")).join("")}
  <div class="spacer"></div><article><small>今日写作</small><h2>${home.today.toLocaleString()} 字</h2><small>累计 ${home.works.reduce((a, x) => a + x.word_count, 0).toLocaleString()} 字</small></article>
- ${b("backup", "备份书房", "Download") + b("profiles", "AI 设置", "Settings")}${b("theme", ls.theme === "dark" ? "浅色外观" : "深色外观", ls.theme === "dark" ? "Sun" : "Moon")}<small>羽墨 2.0.0</small></nav>
+ ${b("backup", window.Mobile ? "导出书房" : "备份书房", "Download") + b("profiles", "AI 设置", "Settings")}${b("theme", ls.theme === "dark" ? "浅色外观" : "深色外观", ls.theme === "dark" ? "Sun" : "Moon")}<small>羽墨 2.0.1</small></nav>
  <div class="room"><header><h1>${tab}</h1><div class="spacer"></div>${b("import", "导入", "Upload")}${tab === "灵感箱" ? b("idea", "记录灵感", "Plus", "", "primary") : b("create", "新建作品", "Plus", "", "primary")}</header>
  <header class="filters">${icon("Search")}<input id="query" placeholder="搜索标题、简介或类型"><small id="total"></small><div class="spacer"></div>${tab === "灵感箱" ? "" : sel("order", ["最近写作", "字数最多", "最新创建"], ls.order) + b("view", "", "LayoutGrid", "card", "", "卡片视图") + b("view", "", "BookMarked", "wood", "", "实体书架")}</header><div id="grid"></div></div>`;
   $("#query").oninput = (e) => {
@@ -129,6 +130,18 @@ function cards() {
       (x.title + x.tags + x.content).toLowerCase().includes(query),
     );
   $("#total").textContent = rows.length + " 项";
+  $("#resume")?.remove();
+  if (
+    tab === "作品书架" &&
+    !query &&
+    home.works.some((w) => w.status === "active")
+  ) {
+    const w = home.works.find((w) => w.status === "active");
+    grid.insertAdjacentHTML(
+      "beforebegin",
+      `<section id="resume"><div><small>继续写作</small><h3>${h(w.title)}</h3></div><div class="spacer"></div><small>${w.word_count.toLocaleString()} 字</small>${b("open", "接着写", "Feather", w.id, "primary")}</section>`,
+    );
+  }
   grid.innerHTML =
     rows
       .map((w, i) => {
@@ -153,6 +166,9 @@ function editBook(w) {
       (w
         ? f("cover_color", "封面颜色", w.cover_color, "color") +
           b("pin", flag("pinned", w) ? "取消置顶" : "置顶", "Pin", w.id) +
+          (w.status === "archived"
+            ? b("deleteWork", "彻底删除", "Trash2", w.id)
+            : "") +
           b("archive", w.status === "active" ? "归档" : "恢复", "Archive", w.id)
         : ""),
     "保存",
@@ -207,7 +223,11 @@ function formats() {
   $("#formats").innerHTML =
     ["标题", "粗体", "斜体", "引用", "列表", "代码", "表格", "链接"]
       .map((t, i) => b("format", t, "", i))
-      .join("") + b("image", "图片");
+      .join("") +
+    b("image", "图片") +
+    b("line", "分隔线") +
+    b("undo", "撤销") +
+    b("redo", "重做");
   root.classList.toggle("technical", mode === modes[2]);
 }
 function tree() {
@@ -226,15 +246,68 @@ function tree() {
       )
       .join("");
   $("#left").innerHTML =
-    `<header><h3>卷章目录</h3><div class="spacer"></div>${b("newdoc", "", "Plus", "", "", "新增章节或卷")}</header>${docs
+    `<header>${b("left", "", "ChevronLeft", "", "", "收起目录")}<h3>卷章目录</h3><div class="spacer"></div>${b("newdoc", "", "Plus", "", "", "新增章节或卷")}</header>${docs
       .filter((d) => d.type === "volume")
       .map(
         (d) =>
-          `<details open><summary>${h(d.title)}</summary>${chapters(d.id)}</details>`,
+          `<details open><summary data-volume="${h(d.id)}">${h(d.title)}</summary>${chapters(d.id)}</details>`,
       )
       .join(
         "",
       )}${chapters(null)}<hr>${b("organize", "整理卷章", "Library") + b("notes", "作品资料", "NotebookPen") + b("trashbin", "回收站", "Trash2")}`;
+  document
+    .querySelectorAll("#left [data-a=chapter],#left summary")
+    .forEach((el) => {
+      el.draggable = true;
+      el.ondragstart = (e) =>
+        e.dataTransfer.setData(
+          "application/yumo",
+          el.dataset.id || el.dataset.volume,
+        );
+      el.ondragover = (e) => e.preventDefault();
+      el.ondrop = async (e) => {
+        e.preventDefault();
+        const from = docs.find(
+            (x) => x.id === e.dataTransfer.getData("application/yumo"),
+          ),
+          to = docs.find((x) => x.id === (el.dataset.id || el.dataset.volume));
+        if (
+          !from ||
+          from === to ||
+          (from.type === "volume" && to.type !== "volume")
+        )
+          return;
+        let parent =
+          from.type === "chapter" && to.type === "volume"
+            ? to.id
+            : to.parent_id;
+        let list = docs.filter(
+          (x) => x.type === from.type && x !== from && x.parent_id === parent,
+        );
+        let i = list.indexOf(to);
+        list.splice(
+          i < 0
+            ? list.length
+            : i +
+                Number(
+                  e.clientY >
+                    el.getBoundingClientRect().top + el.offsetHeight / 2,
+                ),
+          0,
+          from,
+        );
+        await flush();
+        await api("move", {
+          updates: list.map(({ id }, sort_order) => ({
+            id,
+            parent_id: parent,
+            sort_order,
+          })),
+        });
+        await reload();
+        tree();
+      };
+    });
 }
 async function load(key) {
   if (switching) return;
@@ -254,9 +327,19 @@ async function load(key) {
     $("#title").value = doc?.title || "";
     $("[name=status]").value = states[codes.indexOf(doc?.status)] || states[1];
     paper.setSelectionRange(+doc?.cursor || 0, +doc?.cursor || 0);
-    paper.scrollTop = 0;
+    paper.scrollTop = Math.max(
+      0,
+      (paper.value.slice(0, paper.selectionStart).split("\n").length - 3) *
+        parseFloat(getComputedStyle(paper).lineHeight),
+    );
     tree();
     metrics();
+    if (doc?.recovery) {
+      panel = "版本";
+      root.classList.toggle("showRight", innerWidth <= 1060);
+      toast("发现异常退出草稿，请在版本中预览并恢复");
+      await api("seenRecovery");
+    }
     await side();
   } finally {
     switching = false;
@@ -264,7 +347,7 @@ async function load(key) {
     if ($("#title")) $("#title").readOnly = false;
   }
 }
-let paint;
+let paint, draftTimer, maxTimer;
 function metrics() {
   if (!book) return;
   const p = $("#paper");
@@ -286,10 +369,34 @@ function changed() {
   clearTimeout(pending);
   clearTimeout(paint);
   paint = setTimeout(metrics, 130);
-  pending = setTimeout(flush, 480);
+  pending = setTimeout(flush, 280);
+  if (!maxTimer) maxTimer = setTimeout(flush, 1500);
+  if (!window.Mobile && !draftTimer)
+    draftTimer = setTimeout(() => {
+      draftTimer = 0;
+      if (!dirty || !doc) return;
+      let args = { id: id(), text: text() };
+      queue = queue
+        .catch(() => {})
+        .then(() => api("draft", args))
+        .catch(() => toast("应急草稿写入失败，请及时保存"));
+    }, 160);
 }
 function flush() {
+  clearTimeout(maxTimer);
+  clearTimeout(draftTimer);
+  maxTimer = draftTimer = 0;
   clearTimeout(pending);
+  if (
+    !dirty &&
+    doc &&
+    $("#paper") &&
+    +doc.cursor !== $("#paper").selectionStart
+  ) {
+    doc.cursor = $("#paper").selectionStart;
+    const args = { id: id(), cursor: doc.cursor };
+    queue = queue.catch(() => {}).then(() => api("cursor", args));
+  }
   if (!dirty || !doc) return queue;
   const r = revision,
     current = doc,
@@ -314,7 +421,8 @@ function flush() {
         dirty = false;
         saved = body;
         $("#saved").textContent = "已保存";
-        tree();
+        if ($("#left [data-a=chapter].chosen")?.textContent !== args.title)
+          tree();
       }
     })
     .catch((err) => {
@@ -323,11 +431,17 @@ function flush() {
     });
   return queue;
 }
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) flush();
+});
+window.addEventListener("blur", () => flush());
 window.flushAndClose = () => {
-  flush().then(() => {
-    if (!dirty) window.pywebview.api.exit_app();
-    else window.flushAndClose();
-  });
+  flush()
+    .then(() => {
+      if (!dirty) window.pywebview.api.exit_app();
+      else window.flushAndClose();
+    })
+    .catch(() => toast("未能保存，已暂停退出，请检查存储空间并重试"));
   return true;
 };
 function replace(start, end, value) {
@@ -363,7 +477,7 @@ let aiDraft = { task: "综合点评", instruction: "" },
   result = null;
 async function side() {
   const el = $("#right");
-  el.innerHTML = `<header>${panels.map((t, i) => b("panel", "", ["Sparkles", "NotebookPen", "History", "ChartColumn"][i], t, panel === t ? "chosen" : "", t)).join("")}</header><h2>${panel}</h2><section></section>`;
+  el.innerHTML = `<header>${panels.map((t, i) => b("panel", "", ["Sparkles", "NotebookPen", "History", "ChartColumn"][i], t, panel === t ? "chosen" : "", t)).join("")}${b("right", "", "X", "", "", "收起助手")}</header><h2>${panel}</h2><section></section>`;
   let area = el.querySelector("section");
   if (!doc) {
     area.innerHTML = b("newdoc", "新增章节", "Plus");
@@ -388,7 +502,7 @@ async function side() {
         .join("");
   } else if (panel === "版本") {
     await flush();
-    let versions = await api("history");
+    let versions = await api("history", { light: true });
     area.innerHTML =
       b("snapshot", "新建快照", "Plus") +
       versions
@@ -480,7 +594,7 @@ async function run(brief) {
   const wid = book.work.id,
     key = id(),
     original = text(),
-    token = (job = crypto.getRandomValues(new Uint32Array(4)).join('-'));
+    token = (job = crypto.getRandomValues(new Uint32Array(4)).join("-"));
   let payload = {
     job,
     task,
@@ -515,6 +629,10 @@ async function run(brief) {
         await reload();
         await load(newId);
       }
+      if (dialog.open || book?.work.id !== wid) {
+        toast("已另存征文初稿，请打开原作品查看");
+        return;
+      }
       modal(
         "已另存征文初稿",
         `<h3>${num} 字</h3><p>${h(issues.join("，") || "字数及指定用词检查通过")}。请审阅事实、主题和其他限制。</p>`,
@@ -537,6 +655,7 @@ async function add(title, body = "", type = "chapter", parent = null) {
   const key = await api("add", { type, title, text: body, parent });
   await reload();
   await load(type === "chapter" ? key : id());
+  if (innerWidth <= 870) root.classList.remove("showLeft");
 }
 const volumes = () =>
   `<label>所属卷<select name="parent"><option value="">未分卷</option>${book.docs
@@ -600,6 +719,12 @@ async function act(a, k, el) {
       dialog.close();
       break;
     case "home":
+      if (job) {
+        const token = job;
+        job = "";
+        await api("cancel", { id: token });
+        toast("已停止接收本次 AI 结果");
+      }
       root.inert = true;
       try {
         await shelf();
@@ -617,7 +742,12 @@ async function act(a, k, el) {
       await shelf();
       break;
     case "backup":
-      if (await api("backup")) toast("已保存完整作品库副本");
+      if (await api("backup"))
+        toast(
+          window.Mobile
+            ? "已导出作品和灵感，不含历史和密钥"
+            : "已保存完整作品库副本",
+        );
       break;
     case "view":
       ls.view = k;
@@ -640,6 +770,18 @@ async function act(a, k, el) {
       break;
     case "manage":
       editBook(w);
+      break;
+    case "deleteWork":
+      modal(
+        "彻底删除作品",
+        f("confirm", "请输入完整作品名确认删除 · " + h(w.title)) +
+          "正文、资料与历史版本将无法恢复。",
+        "永久删除",
+        async ({ confirm }) => {
+          await api("deleteWork", { wid: k, confirm });
+          await shelf();
+        },
+      );
       break;
     case "archive":
       await api("editWork", {
@@ -691,13 +833,19 @@ async function act(a, k, el) {
         await profiles(api);
       });
       break;
-    case "test":
+    case "test": {
+      const trial = { ...formData(), profileId: k };
+      for (const key of ["secret", "base_url", "model"])
+        trial[key] = trial[key].trim();
+      if (!trial.model || !/^https?:\/\/\S+$/.test(trial.base_url))
+        throw Error("请检查模型和 API 地址");
       el.textContent = "测试中…";
       try {
         await api("ai", {
-          job: crypto.getRandomValues(new Uint32Array(4)).join('-'),
+          job: crypto.getRandomValues(new Uint32Array(4)).join("-"),
           task: "指定任务",
           text: "连接测试",
+          trial,
           instruction: "只回答 OK",
           context: "",
           work: "",
@@ -705,15 +853,20 @@ async function act(a, k, el) {
         });
         toast("连接成功");
       } finally {
-        el.textContent = "测试已启用的配置";
+        el.textContent = "测试当前填写的配置";
       }
       break;
+    }
     case "import":
     case "material": {
       let file = await api("import", { material: a === "material" });
       if (!file) return;
       if (a === "material") {
         $("[name=参考资料]").value += "\n" + file.text;
+        return;
+      }
+      if (file.library && !file.wid) {
+        await shelf();
         return;
       }
       if (file.wid) {
@@ -742,19 +895,21 @@ async function act(a, k, el) {
         "导出",
         ["md", "txt", "docx", "pdf", "json"]
           .map((fmt, i) =>
-            b(
-              "write",
-              [
-                "当前章节 · Markdown",
-                "全书 · 纯文本",
-                "全书 · Word",
-                "全书 · PDF",
-                "作品备份 · 正文及资料 JSON",
-              ][i],
-              "Download",
-              fmt,
-              "wide",
-            ),
+            window.Mobile && ["docx", "pdf"].includes(fmt)
+              ? ""
+              : b(
+                  "write",
+                  [
+                    "当前章节 · Markdown",
+                    "全书 · 纯文本",
+                    "全书 · Word",
+                    "全书 · PDF",
+                    "作品备份 · 正文及资料 JSON",
+                  ][i],
+                  "Download",
+                  fmt,
+                  "wide",
+                ),
           )
           .join(""),
       );
@@ -767,10 +922,12 @@ async function act(a, k, el) {
       break;
     case "left":
     case "right":
+      root.classList.remove("focus");
       root.classList.toggle(a === "left" ? "showLeft" : "showRight");
       root.classList.remove(a === "left" ? "showRight" : "showLeft");
       break;
     case "focus":
+      root.classList.remove("showLeft", "showRight");
       root.classList.toggle("focus");
       p.focus();
       break;
@@ -784,7 +941,7 @@ async function act(a, k, el) {
       break;
     case "chapter":
       await load(k);
-      root.classList.remove("showLeft");
+      if (innerWidth <= 870) root.classList.remove("showLeft");
       dialog.close();
       break;
     case "newdoc":
@@ -851,7 +1008,8 @@ async function act(a, k, el) {
     case "down": {
       let x = book.docs.find((x) => x.id === k),
         list = book.docs.filter(
-          (d) => d.parent_id === x.parent_id && d.type === x.type,
+          (d) =>
+            !d.deleted_at && d.parent_id === x.parent_id && d.type === x.type,
         ),
         i = list.indexOf(x),
         j = i + (a === "up" ? -1 : 1);
@@ -920,10 +1078,15 @@ async function act(a, k, el) {
       panel = k;
       await side();
       break;
+    case "voice":
+      $("[name=rules]").value +=
+        "\n人物姓名：\n说话节奏：\n惯用词与禁用词：\n对话示例：";
+      break;
     case "rules":
       modal(
         "写作偏好",
         f("goal", "每日目标", book.goal, "number") +
+          b("voice", "插入人物语气模板") +
           f("rules", "作品规则 · 附加到本作品的 AI 请求", book.rules, "area"),
         "保存",
         async (d) => {
@@ -937,6 +1100,12 @@ async function act(a, k, el) {
       let start = p.selectionStart,
         end = p.selectionEnd,
         excerpt = text().slice(start, end);
+      if (start === end) {
+        start = text().slice(0, start).lastIndexOf("\n") + 1;
+        end = text().indexOf("\n", end);
+        if (end < 0) end = text().length;
+        excerpt = text().slice(start, end);
+      }
       modal(
         k === "todo" ? "待办" : "批注",
         f("content", "内容", "", "area"),
@@ -970,7 +1139,7 @@ async function act(a, k, el) {
       await side();
       break;
     case "version": {
-      let v = (await api("history")).find((x) => x.id === k);
+      let v = { content: await api("versionText", { id: k }) };
       modal(
         "版本预览",
         "<pre>" + h(v.content) + "</pre>",
@@ -991,6 +1160,14 @@ async function act(a, k, el) {
         replace(p.selectionStart, p.selectionEnd, "\n![图片](" + data + ")\n");
       break;
     }
+    case "undo":
+    case "redo":
+      p.focus();
+      document.execCommand(a);
+      break;
+    case "line":
+      replace(p.selectionStart, p.selectionEnd, "\n\n---\n\n");
+      break;
     case "format":
       format(+k);
       break;
@@ -1062,6 +1239,9 @@ async function act(a, k, el) {
         "搜索与替换",
         f("q", "搜索正文和资料") +
           f("r", "替换为") +
+          b("nextHit", "查找下一处") +
+          b("oneHit", "替换当前") +
+          '<p id="match"></p>' +
           b("replace", "替换本章全部") +
           b("all", "替换全书") +
           '<div id="hits"></div>',
@@ -1083,6 +1263,32 @@ async function act(a, k, el) {
         },
       );
       break;
+    case "nextHit":
+    case "oneHit": {
+      let { q, r } = formData();
+      if (!q || !doc) throw Error("请填写搜索词并打开章节");
+      if (
+        a === "oneHit" &&
+        text().slice(p.selectionStart, p.selectionEnd) === q
+      ) {
+        await flush();
+        await api("snapshot", { reason: "单处替换前" });
+        p.setRangeText(r, p.selectionStart, p.selectionEnd, "end");
+        changed();
+        await flush();
+      }
+      let i = text().indexOf(q, p.selectionEnd);
+      if (i < 0) i = text().indexOf(q);
+      if (i >= 0) p.setSelectionRange(i, i + q.length);
+      $("#match").textContent =
+        i < 0
+          ? "本章无匹配"
+          : "第 " +
+            (i + 1) +
+            " 位 · " +
+            text().slice(Math.max(0, i - 15), i + q.length + 15);
+      break;
+    }
     case "replace":
     case "all": {
       let { q, r } = formData();
@@ -1103,6 +1309,25 @@ async function act(a, k, el) {
     }
   }
 }
+document.addEventListener("pointerdown", (e) => {
+  if (e.target.closest(".sheet,.center footer"))
+    root.classList.remove(
+      ...(innerWidth <= 870
+        ? ["showLeft", "showRight"]
+        : innerWidth <= 1060
+          ? ["showRight"]
+          : []),
+    );
+});
+window.saveNow = flush;
+window.yumoBack = () => {
+  if (dialog.open) dialog.close();
+  else if (root.matches(".showLeft,.showRight,.focus"))
+    root.classList.remove("showLeft", "showRight", "focus");
+  else if (preview) act("preview");
+  else if (book) act("home");
+  else window.Mobile?.leave();
+};
 document.addEventListener("contextmenu", (e) => {
   const node = e.target.closest(".cover");
   if (node) {

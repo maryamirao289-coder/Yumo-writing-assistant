@@ -742,3 +742,314 @@ del {
 dialog:has(.review) {
   width: min(860px, 94vw);
 }
+#resume {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 18px;
+  padding: 12px 15px;
+  background: var(--soft);
+  border-radius: 12px;
+  color: var(--accent);
+}
+#resume > div:first-child {
+  min-width: 0;
+}
+#resume button,
+#resume > small {
+  flex: none;
+}
+#resume > small {
+  white-space: nowrap;
+}
+#formats button,
+nav button,
+aside > *,
+header button,
+footer button {
+  flex-shrink: 0;
+}
+#formats {
+  min-width: 0;
+}
+.desk {
+  grid-template-columns: minmax(0, 1fr);
+}
+.desk header,
+.desk footer {
+  min-width: 0;
+}
+.desk > header h3 {
+  flex-shrink: 1;
+}
+#right,
+#left {
+  max-width: 93vw;
+}
+#right header,
+#left header {
+  position: sticky;
+  top: -14px;
+  z-index: 1;
+  background: inherit;
+  padding-block: 6px;
+}
+#right header {
+  gap: 3px;
+}
+#left summary:hover {
+  color: var(--accent);
+}
+form section {
+  min-height: 0;
+}
+form section footer {
+  flex-wrap: wrap;
+  padding-inline: 0;
+}
+form > footer,
+form > header {
+  flex: none;
+}
+form > footer {
+  padding: 10px 16px;
+}
+form label,
+.pair {
+  min-width: 0;
+}
+dialog output {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 60px;
+  pointer-events: none;
+}
+form p {
+  overflow-wrap: anywhere;
+}
+main {
+  height: 100dvh;
+}
+#right header button {
+  padding: 7px;
+}
+#right section {
+  min-width: 0;
+}
+#left [data-a="left"],
+#right [data-a="right"] {
+  display: none;
+}
+@media (max-width: 1060px) {
+  #right [data-a="right"] {
+    display: flex;
+    margin-left: auto;
+  }
+}
+@media (max-width: 870px) {
+  #left [data-a="left"] {
+    display: flex;
+  }
+  .desk > header h3 {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .library {
+    flex-direction: column-reverse;
+  }
+  nav {
+    width: 100%;
+    padding: 5px 8px;
+    flex-direction: row;
+    gap: 3px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    overflow: auto;
+  }
+  nav > strong,
+  nav article,
+  nav .spacer,
+  nav > small {
+    display: none;
+  }
+  nav button {
+    flex: 1 0 auto;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 49px;
+    font-size: 12px;
+    padding: 6px 4px;
+  }
+  .room {
+    padding: 15px 14px;
+  }
+  h1 {
+    font-size: 22px;
+  }
+  .room header button {
+    padding: 8px;
+    font-size: 13px;
+  }
+  .filters {
+    margin: 13px 0;
+    padding-bottom: 8px;
+  }
+  #query {
+    min-width: 60px;
+    flex: 1;
+    padding: 7px 2px;
+    font-size: 13px;
+  }
+  .filters .spacer,
+  #total {
+    display: none;
+  }
+  .filters select {
+    padding: 4px;
+    font-size: 13px;
+  }
+  .wood {
+    padding: 0 7px;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    column-gap: 12px;
+  }
+  .wood article.card {
+    width: min(148px, 90%);
+  }
+  .wood article.card footer {
+    display: flex;
+    position: absolute;
+    bottom: 0;
+    right: 0;
+  }
+  .wood .cover {
+    padding: 11px;
+  }
+  .wood .cover h2 {
+    font-size: 17px;
+  }
+  .desk {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .desk > header {
+    padding: 5px;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .desk > header button {
+    padding: 6px;
+  }
+  .desk > header select {
+    max-width: 100px;
+    font-size: 13px;
+  }
+  .desk > header #saved {
+    order: 8;
+    padding: 0 5px;
+  }
+  #special button {
+    font-size: 13px;
+  }
+  #special svg {
+    display: none;
+  }
+  .center header,
+  .center footer {
+    gap: 3px;
+    padding: 4px 6px;
+  }
+  .center header button,
+  .center footer button {
+    padding: 7px;
+  }
+  .center footer {
+    flex-wrap: wrap;
+  }
+  .center footer small {
+    font-size: 11px;
+  }
+  .sheet,
+  .technical .sheet,
+  .preview .sheet {
+    padding: 10px 3% 2px;
+  }
+  #title {
+    font-size: 21px;
+    padding: 6px;
+  }
+  .preview #paper {
+    display: none;
+  }
+  .markdown {
+    border: 0;
+  }
+  dialog {
+    max-width: 96vw;
+  }
+  form {
+    max-height: 90dvh;
+  }
+  form > header,
+  form > footer {
+    padding: 7px 12px;
+  }
+  form section {
+    padding: 0 14px 10px;
+  }
+  form input,
+  form textarea,
+  form select {
+    font-size: 16px;
+    width: 100%;
+  }
+  form input[type="checkbox"] {
+    width: auto;
+  }
+  form button {
+    white-space: normal;
+  }
+  form h2 {
+    font-size: 18px;
+  }
+  .pair {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+@media (max-height: 460px) {
+  .center footer {
+    padding-block: 0;
+  }
+  #title {
+    padding-block: 0;
+  }
+  .sheet {
+    padding-top: 2px;
+  }
+  .desk {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .desk > header {
+    padding-block: 3px;
+  }
+  form {
+    max-height: 91dvh;
+  }
+}
+@media (max-height: 320px) {
+  .desk > header,
+  .center footer {
+    display: none;
+  }
+  .desk {
+    display: flex;
+    flex-direction: column;
+  }
+  .body {
+    flex: 1;
+  }
+  .center header {
+    padding-block: 0;
+  }
+}

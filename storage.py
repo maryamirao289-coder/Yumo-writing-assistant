@@ -311,7 +311,7 @@ class Store:
         return next(n for n in self.list_notes(work_id) if n["id"] == note_id)
 
     def update_note(self, note_id: str, **values: Any) -> None:
-        allowed = {"title", "content", "tags", "linked_document_id"}
+        allowed = {"title", "content", "tags", "linked_document_id", "type"}
         pairs = [(key, value) for key, value in values.items() if key in allowed]
         if not pairs:
             return
@@ -467,7 +467,15 @@ class Store:
             raise ValueError("作品不存在")
         return {
             "format": "yumo-backup",
-            "version": 1,
+            "version": 2,
+            "annotations": self._rows(
+                self.conn.execute(
+                    "SELECT a.* FROM annotations a JOIN documents d ON a.document_id=d.id WHERE d.work_id=?",
+                    (work_id,),
+                )
+            ),
+            "rules": self.get_setting("work.rules." + work_id, ""),
+            "goal": self.get_setting("daily_goal." + work_id, "1000"),
             "exported_at": iso_now(),
             "work": work,
             "documents": self.get_documents(work_id, True),
@@ -497,7 +505,9 @@ class Store:
                     now,
                 ),
             )
-            for doc in payload["documents"]:
+            for doc in sorted(
+                payload["documents"], key=lambda x: x["type"] != "volume"
+            ):
                 self.conn.execute(
                     "INSERT INTO documents(id,work_id,parent_id,type,title,content,plain_text,status,sort_order,word_count,summary,created_at,updated_at,deleted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
@@ -540,10 +550,36 @@ class Store:
                         now,
                     ),
                 )
+            for mark in payload.get("annotations", []):
+                self.conn.execute(
+                    "INSERT INTO annotations VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        make_id(),
+                        mapping[mark["document_id"]],
+                        mark["kind"],
+                        mark["start_index"],
+                        mark["end_index"],
+                        mark["excerpt"],
+                        mark["content"],
+                        int(mark["done"]),
+                        now,
+                        now,
+                    ),
+                )
+            for name, field in [("daily_goal.", "goal"), ("work.rules.", "rules")]:
+                if field in payload:
+                    self.conn.execute(
+                        "INSERT INTO settings VALUES(?,?)",
+                        (name + work_id, str(payload[field])),
+                    )
         return work_id
 
     def _extras(self: Store) -> None:
         self.conn.executescript("""
+            CREATE TABLE IF NOT EXISTS pending_drafts(
+              document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+              content TEXT NOT NULL, created_at TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS global_inspirations(
               id TEXT PRIMARY KEY, title TEXT NOT NULL, content TEXT NOT NULL DEFAULT '',
               tags TEXT NOT NULL DEFAULT '', favorite INTEGER NOT NULL DEFAULT 0,

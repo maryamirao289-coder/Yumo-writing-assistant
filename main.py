@@ -29,16 +29,26 @@ def database(folder):
     return path
 
 
-def main():
+def main(folder=None):
+    isolated = folder is not None
     kernel = ctypes.windll.kernel32
     kernel.CreateMutexW.restype = ctypes.c_void_p
-    mutex = kernel.CreateMutexW(None, False, "Local\\YumoWriter2")
+    mutex = kernel.CreateMutexW(
+        None, False, "Local\\YumoWriter2" + ("Test" if isolated else "")
+    )
     if mutex and kernel.GetLastError() == 183:
+        user = ctypes.windll.user32
+        user.FindWindowW.restype = ctypes.c_void_p
+        hwnd = user.FindWindowW(None, "羽墨 · 写作助手 2.0.1")
+        if hwnd:
+            user.ShowWindowAsync(ctypes.c_void_p(hwnd), 9)
+            user.SetForegroundWindow(ctypes.c_void_p(hwnd))
+            return
         ctypes.windll.user32.MessageBoxW(
             None, "羽墨已启动，请从任务栏切换。", "羽墨", 0
         )
         return
-    folder = Path.home() / "Documents" / "羽墨作品"
+    folder = folder or Path.home() / "Documents" / "羽墨作品"
     lib = Library(database(folder))
     ui = Path(__file__).parent / "web"
     html = (
@@ -51,32 +61,42 @@ def main():
         )
     )
     window = webview.create_window(
-        "羽墨 · 写作助手",
+        "羽墨 · 写作助手 2.0.1",
         html=html,
         js_api=lib,
         width=1280,
         height=840,
-        min_size=(760, 520),
+        min_size=(540, 400),
         background_color="#F7F6F1",
     )
     lib._window = window
     lib._exit = False
 
+    checking = threading.Lock()
+
     def closing():
         if lib._exit or not lib._ready:
             return
-        threading.Thread(target=check_close, daemon=True).start()
+        if checking.acquire(False):
+            threading.Thread(target=check_close, daemon=True).start()
         return False
 
     def check_close():
         try:
+            if ctypes.windll.user32.IsIconic(int(window.native.Handle.ToInt64())):
+                window.restore()
             window.run_js("window.flushAndClose()")
         except Exception:
-            lib.exit_app()
+            ctypes.windll.user32.MessageBoxW(
+                None, "未能确认保存，请恢复窗口后重试。", "羽墨", 0
+            )
+        finally:
+            checking.release()
 
     window.events.closing += closing
     webview.start(gui="edgechromium")
-    lib._db.conn.close()
+    with lib._lock:
+        lib._db.conn.close()
 
 
 if __name__ == "__main__":

@@ -151,7 +151,12 @@ export function modal(title, body, save = "", submit = null) {
       form.busy = false;
     }
   };
-  d.onclose = () => document.body.append($("output"));
+  d.onclose = () => {
+    if (!d.open) {
+      document.body.append($("output"));
+      d.replaceChildren();
+    }
+  };
   if (!d.open) d.showModal();
 }
 export function landscape(n) {

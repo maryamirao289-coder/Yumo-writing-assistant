@@ -165,6 +165,8 @@ def export_pdf(
         command = [
             edge,
             "--headless",
+            "--user-data-dir=" + os.path.join(temp_dir, "profile"),
+            "--no-first-run",
             "--disable-gpu",
             "--no-pdf-header-footer",
             f"--print-to-pdf={os.path.abspath(path)}",

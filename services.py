@@ -154,6 +154,7 @@ class AIClient:
                 message = json.loads(detail).get("error", {}).get("message", detail)
             except json.JSONDecodeError:
                 message = detail
+            message = str(message).replace(api_key, "***")
             raise RuntimeError(f"AI 请求失败（HTTP {exc.code}）：{message}") from exc
         except urllib.error.URLError as exc:
             raise RuntimeError(f"无法连接 AI 服务：{exc.reason}") from exc

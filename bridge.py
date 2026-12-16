@@ -21,8 +21,34 @@ class Library:
         self._lock = threading.RLock()
         self._jobs = {}
         self._ready = False
+        self._exit = False
+        self._recover_drafts()
+
+    def _recover_drafts(self):
+        db = self._db
+        with db.conn:
+            for row in db.conn.execute(
+                "SELECT p.document_id,p.content,d.content AS current FROM pending_drafts p JOIN documents d ON d.id=p.document_id"
+            ).fetchall():
+                body = row["content"]
+                if body != markdown(row["current"]):
+                    from storage import word_count
+
+                    db._insert_version(
+                        row["document_id"],
+                        json.dumps({"text": body, "tags": {}}, ensure_ascii=False),
+                        word_count(body),
+                        "异常退出草稿",
+                    )
+                    db.conn.execute(
+                        "INSERT OR REPLACE INTO settings VALUES(?,?)",
+                        ("recovered." + row["document_id"], "1"),
+                    )
+            db.conn.execute("DELETE FROM pending_drafts")
 
     def exit_app(self):
+        if self._exit:
+            return
         self._exit = True
         self._window.destroy()
 
@@ -42,7 +68,23 @@ class Library:
     def request(self, action, data):
         try:
             if action == "ai":
-                return dict(value=self._ai(data))
+                # Keep network timeouts off the window-close path.
+                finished = threading.Event()
+                result = {}
+
+                def worker():
+                    try:
+                        result["value"] = self._ai(data)
+                    except Exception as exc:
+                        result["error"] = str(exc)[:500] or "AI 请求失败"
+                    finally:
+                        finished.set()
+
+                threading.Thread(target=worker, daemon=True).start()
+                while not finished.wait(0.1):
+                    if self._exit:
+                        return dict(value=None)
+                return result
             with self._lock:
                 return dict(value=self._dispatch(action, data))
         except Exception as error:
@@ -148,6 +190,21 @@ class Library:
                 )
                 db.update_document(doc["id"], title=d["title"])
             return work["id"]
+        elif a == "deleteWork":
+            if not db.conn.execute(
+                "SELECT 1 FROM works WHERE id=? AND status='archived' AND title=?",
+                (wid, d["confirm"]),
+            ).fetchone():
+                raise ValueError("请先归档并输入完整作品名")
+            db.delete_work(wid)
+        elif a == "draft":
+            with db.conn:
+                db.conn.execute(
+                    "INSERT OR REPLACE INTO pending_drafts VALUES(?,?,datetime('now'))",
+                    (key, d["text"]),
+                )
+        elif a == "cursor":
+            db.set_setting("cursor2." + key, str(d["cursor"]))
         elif a == "editWork":
             db.update_work(wid, **d["fields"])
         elif a == "open":
@@ -167,6 +224,8 @@ class Library:
                 last=db.get_setting("last." + wid, ""),
             )
         elif a == "prefs":
+            if not str(d["goal"]).isdigit() or int(d["goal"]) < 1:
+                raise ValueError("请输入正整数目标")
             db.set_setting("work.rules." + wid, d["rules"])
             db.set_setting("daily_goal." + wid, str(max(1, int(d["goal"]))))
         elif a == "doc":
@@ -175,11 +234,17 @@ class Library:
             ).fetchone()
             if not row:
                 raise ValueError("找不到章节")
+            with db.conn:
+                db.conn.execute(
+                    "update works set last_opened_at=strftime('%Y-%m-%dT%H:%M:%f','now','localtime') where id=?",
+                    (wid,),
+                )
             db.set_setting("last." + wid, key)
             return dict(
                 text=markdown(row["content"]),
                 cursor=db.get_setting("cursor2." + key, "0"),
                 marks=db.list_annotations(key),
+                recovery=db.get_setting("recovered." + key, ""),
             )
         elif a == "save":
             values = dict(
@@ -193,6 +258,10 @@ class Library:
                     plain_text=d["text"],
                 )
             db.update_document(key, **values)
+            with db.conn:
+                db.conn.execute(
+                    "DELETE FROM pending_drafts WHERE document_id=?", (key,)
+                )
             db.set_setting("cursor2." + key, str(d["cursor"]))
         elif a == "add":
             doc = db.create_document(wid, d["type"], d["title"], d.get("parent"))
@@ -216,6 +285,7 @@ class Library:
             db.update_note(
                 key,
                 title=d["title"],
+                type=d["type"],
                 content=d["content"],
                 tags=d["tags"],
                 linked_document_id=d.get("link"),
@@ -241,6 +311,20 @@ class Library:
             return db.search(wid, d["query"])
         elif a == "snapshot":
             db.create_snapshot(key, d["reason"])
+        elif a == "seenRecovery":
+            db.set_setting("recovered." + key, "")
+        elif a == "versionText":
+            row = db.conn.execute(
+                "SELECT content FROM versions WHERE id=?", (key,)
+            ).fetchone()
+            return markdown(row[0])
+        elif a == "history" and d.get("light"):
+            return db._rows(
+                db.conn.execute(
+                    "SELECT id,reason,created_at FROM versions WHERE document_id=? ORDER BY created_at DESC,rowid DESC LIMIT 100",
+                    (key,),
+                )
+            )
         elif a == "history":
             return [
                 {**v, "content": markdown(v["content"])} for v in db.list_versions(key)
@@ -271,7 +355,11 @@ class Library:
                 profiles.remove(item)
                 item = p if p in profiles else profiles[0]
             else:
-                if not d["secret"].strip() and item.get("api_key_encrypted") and item.get("base_url") != d["fields"].get("base_url"):
+                if (
+                    not d["secret"].strip()
+                    and item.get("api_key_encrypted")
+                    and item.get("base_url") != d["fields"].get("base_url")
+                ):
                     raise ValueError("修改 API 地址后请重新输入密钥")
                 if d["secret"].strip():
                     item["api_key_encrypted"] = protect_secret(d["secret"].strip())
@@ -320,7 +408,22 @@ class Library:
             path = Path(paths[0])
             content = path.read_text("utf-8-sig")
             if path.suffix.lower() == ".json" and not d.get("material"):
-                return dict(wid=db.import_payload(json.loads(content)))
+                payload = json.loads(content)
+                if payload.get("format") == "yumo-library":
+                    books = payload.get("books", [])
+                    if not books and not payload.get("ideas"):
+                        raise ValueError("书房为空")
+                    ids = [db.import_payload(b) for b in books]
+                    for idea in payload.get("ideas", []):
+                        item = db.create_global_inspiration()
+                        db.update_global_inspiration(
+                            item["id"],
+                            **{
+                                k: idea.get(k, "") for k in ("title", "tags", "content")
+                            },
+                        )
+                    return dict(library=True, wid=ids[0] if ids else None)
+                return dict(wid=db.import_payload(payload))
             return dict(title=path.stem, text=content)
         else:
             raise ValueError("未知操作")
@@ -328,8 +431,23 @@ class Library:
     def _ai(self, d):
         with self._lock:
             profiles, p = self._profiles()
+            if "trial" in d:
+                trial = d["trial"]
+                p = next((x for x in profiles if x["id"] == trial.get("profileId")), {})
+                if not trial["secret"] and p.get("base_url") != trial["base_url"]:
+                    raise ValueError("请为当前地址填写密钥")
             settings = dict(DEFAULT_AI, **p)
-            settings["api_key"] = unprotect_secret(p.get("api_key_encrypted", ""))
+            if "trial" in d:
+                settings.update(
+                    {
+                        k: trial[k]
+                        for k in ("base_url", "model", "temperature", "max_tokens")
+                    }
+                )
+                settings["style_guide"] = ""
+            settings["api_key"] = d.get("trial", {}).get("secret") or unprotect_secret(
+                p.get("api_key_encrypted", "")
+            )
             if not settings["api_key"]:
                 raise ValueError("请先在 AI 设置中填写密钥并启用配置")
             settings["style_guide"] += "\n" + d.get("rules", "")

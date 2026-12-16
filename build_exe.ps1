@@ -38,7 +38,7 @@ try {
 
     if ($LASTEXITCODE) {throw 'PyInstaller 构建失败'}
     $built = Join-Path $project 'release\羽墨.exe'
-    $final = Join-Path $project 'release\羽墨-写作助手-2.0.0.exe'
+    $final = Join-Path $project 'release\羽墨-写作助手-2.0.1.exe'
     if (-not (Test-Path -LiteralPath $built)) {
         throw '打包结束，但没有找到生成的 EXE。'
     }

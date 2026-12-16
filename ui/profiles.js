@@ -32,12 +32,17 @@ export async function profiles(api, key) {
       ) +
       `<div class="pair">${f("temperature", "创造性 0–2", p.temperature) + f("max_tokens", "最大输出 Token", p.max_tokens)}</div>` +
       f("style_guide", "通用写作规则", p.style_guide, "area") +
-      b("test", "测试已启用的配置", "Sparkles") +
+      b("test", "测试当前填写的配置", "Sparkles", p.id || "new") +
       (p.id && items.length > 1
         ? b("removeProfile", "删除配置", "Trash2", p.id)
         : ""),
     "保存并启用",
     async ({ secret, ...fields }) => {
+      secret = secret.trim();
+      for (const k of ["model", "base_url", "name"])
+        fields[k] = fields[k].trim();
+      if (p.saved && !secret && fields.base_url !== p.base_url)
+        throw Error("修改地址后需重新填写密钥");
       if (
         !fields.model.trim() ||
         !fields.name.trim() ||
@@ -49,7 +54,14 @@ export async function profiles(api, key) {
       )
         throw Error("请检查地址、模型、密钥及参数");
       await api("profile", { id: p.id, secret, fields });
-      toast("配置已加密保存并启用");
+      const check = await api("profiles");
+      if (
+        !check.items.some(
+          (x) => x.id === check.active && x.saved && x.model === fields.model,
+        )
+      )
+        throw Error("未确认配置写入，请重试");
+      toast("已保存并启用 · " + fields.name);
     },
   );
 }
