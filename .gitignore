@@ -10,3 +10,7 @@ dist/
 .env.*
 recovery/
 attachments/
+
+node_modules/
+web/
+release/

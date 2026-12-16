@@ -1,107 +1,50 @@
-# 羽墨 · 中文写作助手
+# 羽墨 · 写作助手 2.0.0
 
-羽墨是一款本地优先的 Windows 写作软件，围绕“收集灵感、整理结构、持续写作、AI 点评与修改、版本恢复、定稿导出”设计。
+Windows 本地写作工具。无需登录即可整理作品、写作和导出。使用 AI 时需自行配置兼容 OpenAI Chat Completions 的服务。
 
-## 1.2.1 更新
+[下载 Windows x64 版](https://github.com/maryamirao289-coder/Yumo-writing-assistant/releases/download/v2.0.0/Yumo-2.0.0-Windows-x64.exe) · [发布记录](https://github.com/maryamirao289-coder/Yumo-writing-assistant/releases) · [取回 1.3.0](https://github.com/maryamirao289-coder/Yumo-writing-assistant/tree/v1.3.0)
 
-修复 API 设置空白，保存按钮固定显示；卡片恢复 1.1 样式，优化实体书架比例与层板。详见 `1.2.1修复说明.md`。
+![作品书架，使用演示数据](docs/home-ui.png)
 
-## 1.3.0 新增模式
+## 第一次使用
 
-新增征文要求配置、自动生成与字数/用词检查；新增 Markdown 技术文档、模板、预览及原样导入导出。详见 `1.3.0模式使用说明.md`。
+运行 EXE 即可，电脑需要 Microsoft Edge WebView2 Runtime。建议先关闭旧版并备份 `%USERPROFILE%\Documents\羽墨作品` 文件夹。
 
-## 直接使用
+第一次启动时，若同目录下已有 `yumo.db` 且没有 `yumo2.db`，程序会复制旧库、校验完整性，再使用独立的 `yumo2.db`。之后两个版本分别保存，不自动同步。请核对旧稿的样式和图片引用，旧图片占位文字可能需要重新插图。
 
-双击 `release\羽墨-写作助手-1.3.0.exe` 即可运行，无需安装 Python 或其他依赖。
+书架左下角可备份整个书房。数据库含私人稿件和加密配置，请妥善保管。恢复时先退出程序，另存当前数据目录，再将备份放回原目录并命名为 `yumo2.db`，不要混用不同备份的日志文件。
 
-作品数据保存在：
+## 从构思到交稿
 
-```text
-文档\羽墨作品\yumo.db
-```
+- 在书架按标题、简介或类型搜索作品，可收藏、归档、切换卡片与实体书架。灵感箱用于随手记录想法。
+- **常规写作**支持分卷分章、资料、批注、版本回溯和全文查找。小窗可收起侧栏，专注时可使用计时器。
+- **征文模式**记录主题、字数、材料、关键词和限制。AI 初稿另存为新章节，生成后检查字数和用词。事实和征文规则仍需人工核对。
+- **技术文档**提供 Markdown 编辑、模板与预览。可导出当前章节为 Markdown，或将作品导出为 TXT、DOCX、PDF 和 JSON。保留 Markdown 源文时请优先使用 .md。
+- **AI 设置**填写地址、模型与密钥，保存并启用后测试。密钥由 Windows DPAPI 加密，在其他账户或电脑上可能需重新输入。变更地址也需要重新填写密钥。仅使用可信服务，优先使用 HTTPS。
+- **AI 助手**可处理选区或章节，按需附带资料、作品规则和要求。发送前请检查范围。可以逐项采纳修改或另存章节。取消生成会忽略迟到的响应，服务商可能仍会处理和计费。
 
-程序与作品数据彼此独立。替换 EXE 不会删除作品。建议定期使用“导出 → 羽墨完整备份”。
+![写作界面演示](docs/desk-ui.png)
 
-## 1.2.0 本次修复
+[实体书架预览](docs/wood-ui.png) · [小窗预览](docs/mini-ui.png)
 
-- 小窗口默认优先正文，通过顶部“目录”“AI / 资料”展开对应侧栏；宽窗口自动三栏。AI、统计和 API 配置均支持滚动。
-- 修复侧栏宽度失控、关闭时访问旧大纲控件、界面切换后残留定时回调。最小化时释放弹窗输入锁。
-- API 设置自动创建默认配置，可直接填入 Key 后“保存并启用”，窗口内显示保存结果。原单配置会迁移为默认配置。
-- 书架可切换实体书架 / 卡片视图，包含抽书、翻开动画；右键可置顶、收藏、归档和恢复。
+## 源码与构建
 
-## 1.2.0 已实现功能
-
-- 作品书架：新建、搜索、置顶、收藏筛选、归档、恢复、删除和导入备份。
-- 卷章目录：多卷、多章节、拖拽移动与排序、章节状态和回收站。
-- 资料收纳：故事大纲、人物、设定、作品灵感、参考资料、可编辑标签，以及跨作品的全局灵感箱。
-- 正文编辑：加粗、斜体、小标题、引用、列表、分隔线、PNG/GIF 图片引用与预览、撤销、重做、自动保存和实时字数。
-- 查找替换：查找下一处、替换当前、本章全部替换和全书替换；全书替换前自动建立版本快照。
-- 批注与待办：可绑定选区或当前行，支持定位、完成、恢复和删除。
-- 写作保护：光标位置恢复、异常关闭恢复草稿、五分钟自动版本、手动快照、恢复前留档和回收站。
-- 写作统计：今日新增、全书字数、章节总数、已定稿章节、每日目标与最近七天趋势。
-- 写作模式：左右面板可隐藏的专注模式、明暗主题和 Windows 高 DPI 清晰显示。
-- AI 助手：综合点评、润色、扩写、精简、语气调整、逻辑检查和指定任务。
-- AI 上下文：可处理选区、当前章节或章节加资料，并可逐条勾选要发送的资料和其他章节摘要。
-- AI 修改审阅：红绿差异预览，可逐个修改块接受或拒绝，也可保存成新的备选章节。
-- AI 点评归档：点评可保存到资料，并关联当前章节。
-- 写作规则：全局规则、每部作品独立规则，以及人物说话规则模板。
-- API 接入：多套兼容 OpenAI `POST /chat/completions` 的配置，可自定义地址、模型、参数并测试连接。
-- 密钥保护：API Key 使用 Windows DPAPI 加密，只保存在当前 Windows 用户的本机数据中。
-- 取消生成：立即取消本次结果的等待与应用；已发送到服务商的网络请求可能继续到连接结束。
-- 导出：Word、PDF、Markdown、TXT 和羽墨完整 JSON 备份。
-
-## 配置 AI
-
-1. 在作品工作区点击右上角齿轮。
-2. 新建一套配置，填写 API 地址、模型名称、API Key 和参数。
-3. 点击“测试连接”。
-4. 点击“保存并启用”。
-5. 进入章节右侧的“AI 助手”，可先点击“选择上下文”控制本次发送内容。
-
-如果 API 地址是 `https://example.com/v1`，羽墨会请求 `https://example.com/v1/chat/completions`。
-
-软件不会自行上传正文。只有主动点击“开始处理”时，当前界面选定的正文和上下文才会发往已启用的 API。上下文总长度限制约 14,000 字。
-
-## 数据与恢复
-
-- 数据库：`文档\羽墨作品\yumo.db`
-- 图片附件：`文档\羽墨作品\attachments`
-- 异常恢复草稿：`文档\羽墨作品\recovery`
-- API Key：经 Windows DPAPI 加密后保存于数据库设置中
-
-## 源码结构
-
-```text
-experience.py       自适应布局、窗口恢复和动画书架
-main.py             主窗口、编辑器与基础交互
-enhancements.py     1.2.0 增强功能入口
-enhance_ui.py       收纳、批注、统计、AI 审阅等增强界面
-enhance_storage.py  灵感箱、批注和趋势数据扩展
-storage.py          SQLite 数据库、版本、搜索与统计
-services.py         AI 接口、API Key 加密与文档解析
-exporters.py        TXT、Markdown、Word 与 PDF 导出
-icon.png / icon.ico 应用图标
-build_exe.ps1       一键打包脚本
-version_info.txt    EXE 版本信息
-release/            最终 EXE
-```
-
-软件主要使用 Python 标准库、Tk 和 SQLite，离线写作无需联网；AI 功能只在用户主动调用时联网。
-
-## 从源码运行
-
-需要 Python 3.11 或更高版本：
+使用 Windows x64、Python 3.11、Node.js 24 与 PowerShell。建议在已激活的虚拟环境中运行。
 
 ```powershell
+python -m pip install -r requirements.txt
+npm.cmd ci
+npm.cmd run build
+python -m unittest -v
 python main.py
-```
-
-## 重新构建 EXE
-
-需要 Python 3.11 和 PyInstaller：
-
-```powershell
 .\build_exe.ps1
 ```
 
-PDF 导出使用 Windows 自带的 Microsoft Edge 无界面打印能力。若系统中没有 Edge，可使用 Word、Markdown 或纯文本导出。
+构建产物位于 `release`。前端打包到本地，运行时无需 Node.js。`main.py` 管理窗口与首次迁移，`bridge.py` 处理界面请求，`storage.py` 管理 SQLite，`services.py`、`contest.py` 和 `exporters.py` 负责模型调用、征文校验与导出。`ui/` 包含编辑器、配置、审阅和样式。
+
+`main` 跟进 2.x，`legacy/1.x` 保留旧版本线。固定版本按标签拉取，后续修复另发新标签。旧版文档见 [历史资料](docs/legacy)。
+
+```powershell
+git clone -b v2.0.0 https://github.com/maryamirao289-coder/Yumo-writing-assistant.git Yumo-2
+git clone -b v1.3.0 https://github.com/maryamirao289-coder/Yumo-writing-assistant.git Yumo-1
+```

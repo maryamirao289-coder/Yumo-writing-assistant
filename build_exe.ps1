@@ -15,11 +15,18 @@ else {
 
 Push-Location $project
 try {
+    & npm.cmd run build
+    if ($LASTEXITCODE) {throw '前端构建失败'}
     & $pyInstaller `
         --noconfirm `
         --clean `
         --onefile `
         --windowed `
+        --collect-all webview `
+        --collect-all pythonnet `
+        --collect-all clr_loader `
+        --hidden-import _cffi_backend `
+        --add-data ((Join-Path $project 'web') + ';web') `
         --name '羽墨' `
         --icon (Join-Path $project 'icon.ico') `
         --add-data ((Join-Path $project 'icon.png') + ';.') `
@@ -29,8 +36,9 @@ try {
         --specpath 'build' `
         'main.py'
 
+    if ($LASTEXITCODE) {throw 'PyInstaller 构建失败'}
     $built = Join-Path $project 'release\羽墨.exe'
-    $final = Join-Path $project 'release\羽墨-写作助手-1.3.0.exe'
+    $final = Join-Path $project 'release\羽墨-写作助手-2.0.0.exe'
     if (-not (Test-Path -LiteralPath $built)) {
         throw '打包结束，但没有找到生成的 EXE。'
     }

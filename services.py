@@ -23,7 +23,10 @@ class DATA_BLOB(ctypes.Structure):
 
 def _blob(data: bytes) -> Tuple[DATA_BLOB, Any]:
     buffer = ctypes.create_string_buffer(data)
-    return DATA_BLOB(len(data), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_byte))), buffer
+    return (
+        DATA_BLOB(len(data), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_byte))),
+        buffer,
+    )
 
 
 def protect_secret(value: str) -> str:
@@ -31,10 +34,20 @@ def protect_secret(value: str) -> str:
         return ""
     incoming, keep = _blob(value.encode("utf-8"))
     outgoing = DATA_BLOB()
-    if not ctypes.windll.crypt32.CryptProtectData(ctypes.byref(incoming), "羽墨 API Key", None, None, None, 0, ctypes.byref(outgoing)):
+    if not ctypes.windll.crypt32.CryptProtectData(
+        ctypes.byref(incoming),
+        "羽墨 API Key",
+        None,
+        None,
+        None,
+        0,
+        ctypes.byref(outgoing),
+    ):
         raise ctypes.WinError()
     try:
-        return base64.b64encode(ctypes.string_at(outgoing.pbData, outgoing.cbData)).decode("ascii")
+        return base64.b64encode(
+            ctypes.string_at(outgoing.pbData, outgoing.cbData)
+        ).decode("ascii")
     finally:
         ctypes.windll.kernel32.LocalFree(outgoing.pbData)
 
@@ -45,7 +58,9 @@ def unprotect_secret(value: str) -> str:
     try:
         incoming, keep = _blob(base64.b64decode(value))
         outgoing = DATA_BLOB()
-        if not ctypes.windll.crypt32.CryptUnprotectData(ctypes.byref(incoming), None, None, None, None, 0, ctypes.byref(outgoing)):
+        if not ctypes.windll.crypt32.CryptUnprotectData(
+            ctypes.byref(incoming), None, None, None, None, 0, ctypes.byref(outgoing)
+        ):
             return ""
         try:
             return ctypes.string_at(outgoing.pbData, outgoing.cbData).decode("utf-8")
@@ -56,8 +71,13 @@ def unprotect_secret(value: str) -> str:
 
 
 DEFAULT_AI = {
-    "name": "默认配置", "base_url": "https://api.openai.com/v1", "model": "gpt-4.1-mini",
-    "api_key": "", "temperature": 0.5, "max_tokens": 3000, "style_guide": "",
+    "name": "默认配置",
+    "base_url": "https://api.openai.com/v1",
+    "model": "gpt-4.1-mini",
+    "api_key": "",
+    "temperature": 0.5,
+    "max_tokens": 3000,
+    "style_guide": "",
 }
 
 ACTION_PROMPTS = {
@@ -73,18 +93,33 @@ ACTION_PROMPTS = {
 
 class AIClient:
     @staticmethod
-    def call(settings: Dict[str, Any], action: str, text: str, instruction: str, context: str, work_title: str, chapter_title: str, timeout: int = 120) -> str:
+    def call(
+        settings: Dict[str, Any],
+        action: str,
+        text: str,
+        instruction: str,
+        context: str,
+        work_title: str,
+        chapter_title: str,
+        timeout: int = 120,
+    ) -> str:
         base_url = str(settings.get("base_url", "")).strip().rstrip("/")
         model = str(settings.get("model", "")).strip()
         api_key = str(settings.get("api_key", "")).strip()
         if not base_url or not model or not api_key:
             raise ValueError("请先在设置中填写 API 地址、模型和 API Key")
-        endpoint = base_url if base_url.endswith("/chat/completions") else base_url + "/chat/completions"
+        endpoint = (
+            base_url
+            if base_url.endswith("/chat/completions")
+            else base_url + "/chat/completions"
+        )
         style = str(settings.get("style_guide", "")).strip()
         system = "你是一位严谨、尊重作者意图的中文写作编辑。不要编造未提供的设定。回答要具体、可执行，并保持人物、视角、时态与事实一致。"
         if style:
             system += "\n\n作者固定写作规则：\n" + style
-        system += "\n\n本次任务：" + ACTION_PROMPTS.get(action, ACTION_PROMPTS["指定任务"])
+        system += "\n\n本次任务：" + ACTION_PROMPTS.get(
+            action, ACTION_PROMPTS["指定任务"]
+        )
         sections = [f"作品：{work_title}", f"章节：{chapter_title}"]
         if context:
             sections.append("可参考的作品资料：\n" + context)
@@ -93,11 +128,23 @@ class AIClient:
         sections.append("待处理正文：\n" + text)
         payload = {
             "model": model,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": "\n\n".join(sections)}],
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": "\n\n".join(sections)},
+            ],
             "temperature": float(settings.get("temperature", 0.5)),
             "max_tokens": int(settings.get("max_tokens", 3000)),
         }
-        request = urllib.request.Request(endpoint, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"), headers={"Content-Type": "application/json", "Authorization": "Bearer " + api_key, "User-Agent": "Yumo/1.0"}, method="POST")
+        request = urllib.request.Request(
+            endpoint,
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + api_key,
+                "User-Agent": "Yumo/2.0",
+            },
+            method="POST",
+        )
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 body = response.read().decode("utf-8")
@@ -112,10 +159,14 @@ class AIClient:
             raise RuntimeError(f"无法连接 AI 服务：{exc.reason}") from exc
         data = json.loads(body)
         if data.get("choices") and data["choices"][0].get("finish_reason") == "length":
-            raise RuntimeError("AI 输出被 Token 上限截断，请在配置中提高最大输出 Token 或缩小目标字数后重试")
+            raise RuntimeError(
+                "AI 输出被 Token 上限截断，请在配置中提高最大输出 Token 或缩小目标字数后重试"
+            )
         content = data.get("choices", [{}])[0].get("message", {}).get("content", "")
         if isinstance(content, list):
-            content = "".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
+            content = "".join(
+                str(part.get("text", "")) for part in content if isinstance(part, dict)
+            )
         if not isinstance(content, str) or not content.strip():
             raise RuntimeError("AI 服务没有返回有效文本")
         return content.strip()
@@ -132,24 +183,50 @@ def decode_document(content: str) -> Dict[str, Any]:
     return {"text": content or "", "tags": {}}
 
 
-def ordered_parts(work: Dict[str, Any], documents: List[Dict[str, Any]]) -> List[Tuple[str, str]]:
+def ordered_parts(
+    work: Dict[str, Any], documents: List[Dict[str, Any]]
+) -> List[Tuple[str, str]]:
     parts: List[Tuple[str, str]] = [("title", work["title"])]
     if work.get("description"):
         parts.append(("description", work["description"]))
-    volumes = sorted((d for d in documents if d["type"] == "volume" and not d.get("deleted_at")), key=lambda d: d["sort_order"])
+    volumes = sorted(
+        (d for d in documents if d["type"] == "volume" and not d.get("deleted_at")),
+        key=lambda d: d["sort_order"],
+    )
     for volume in volumes:
         parts.append(("volume", volume["title"]))
-        chapters = sorted((d for d in documents if d["type"] == "chapter" and d.get("parent_id") == volume["id"] and not d.get("deleted_at")), key=lambda d: d["sort_order"])
+        chapters = sorted(
+            (
+                d
+                for d in documents
+                if d["type"] == "chapter"
+                and d.get("parent_id") == volume["id"]
+                and not d.get("deleted_at")
+            ),
+            key=lambda d: d["sort_order"],
+        )
         for chapter in chapters:
             parts.append(("chapter", chapter["title"]))
-            for paragraph in re.split(r"\n+", decode_document(chapter.get("content", ""))["text"]):
+            for paragraph in re.split(
+                r"\n+", decode_document(chapter.get("content", ""))["text"]
+            ):
                 if paragraph.strip():
                     parts.append(("paragraph", paragraph.strip()))
-    roots = sorted((d for d in documents if d["type"] == "chapter" and not d.get("parent_id") and not d.get("deleted_at")), key=lambda d: d["sort_order"])
+    roots = sorted(
+        (
+            d
+            for d in documents
+            if d["type"] == "chapter"
+            and not d.get("parent_id")
+            and not d.get("deleted_at")
+        ),
+        key=lambda d: d["sort_order"],
+    )
     for chapter in roots:
         parts.append(("chapter", chapter["title"]))
-        for paragraph in re.split(r"\n+", decode_document(chapter.get("content", ""))["text"]):
+        for paragraph in re.split(
+            r"\n+", decode_document(chapter.get("content", ""))["text"]
+        ):
             if paragraph.strip():
                 parts.append(("paragraph", paragraph.strip()))
     return parts
-
